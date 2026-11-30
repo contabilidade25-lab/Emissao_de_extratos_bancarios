@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Requisitos - Emissao de Extratos Bancarios</title>
+<link rel="stylesheet" href="estilo.css"></head>
+<body>
+<h1>Requisitos: Robô de Emissão de Extratos Bancários</h1>
+<div class="sub">Santander · Bradesco · Caixa · Itaú · Sicredi · Depto. de BPO Financeiro · em linguagem simples · novembro de 2026</div>
+
+<h2>Antes de tudo: o que são "requisitos"?</h2>
+<p>Requisitos são a lista combinada do que o robô tem que fazer e de como ele tem que se comportar. Servem para conferir se o robô está certo e para guiar qualquer mudança futura.</p>
+<div class="destaque">
+<b>Requisito funcional</b> = o que o robô faz. Exemplo: "baixar o extrato da conta corrente em PDF e OFX".<br>
+<b>Requisito não funcional</b> = como ele precisa ser. Exemplo: "avisar quando der erro", "não travar".<br>
+<b>Regra de negócio</b> = uma regra da empresa que o robô sempre respeita. Exemplo: "o extrato é sempre do mês anterior".
+</div>
+<p>Cada item tem um número (RF-01, RNF-01…) para facilitar a conversa: "o RF-06 não funcionou hoje".</p>
+
+<h2>1. Para que serve o robô</h2>
+<p>Entrar no site de cada banco com o acesso de cada empresa cliente, baixar os extratos do <b>mês anterior</b> e guardar no Google Drive, na pasta de extratos do cliente. É um robô por banco: <b>Santander, Bradesco, Caixa, Itaú e Sicredi</b>.</p>
+<p><b>Quem usa:</b> equipe do BPO Financeiro. <b>Sistemas que ele usa:</b> o internet banking PJ de cada banco (pelo Google Chrome), a planilha de acessos e o Google Drive.</p>
+<p><b>O que ele NÃO faz:</b> não paga nem transfere nada no banco, não concilia, não lança nada em sistema contábil e não pede extrato ao cliente por e-mail (isso é outro robô, o de Solicitação de Extratos).</p>
+
+<h2>2. O que o robô faz (requisitos funcionais)</h2>
+<table>
+<tr><th style="width:9%">Nº</th><th style="width:52%">O robô precisa…</th><th>Exemplo / por quê</th></tr>
+<tr><td class="n">RF-01</td><td>Ler as empresas e os acessos na planilha, aba <b>ACESSO SECUNDÁRIO - TODOS OS BANCOS</b>, cada banco no seu bloco de colunas.</td><td>Linha em branco ou com status especial (ex.: ACESSO INVÁLIDO) é ignorada e aparece como [IGNORADO].</td></tr>
+<tr><td class="n">RF-02</td><td>Deixar escolher: <b>[1] todas as empresas</b> ou <b>[2] só algumas</b> (ex.: 0,3,5 ou 2-7).</td><td>A opção 2 serve para rodar de novo só quem deu erro.</td></tr>
+<tr><td class="n">RF-03</td><td>Achar a pasta do cliente no Drive e o caminho <code>EX-AAAA / DEPTO BPO FINANCEIRO / CONTAS A PAGAR / MOV. FINANCEIRO E EXTRATOS BANCÁRIOS</code> antes de entrar no banco.</td><td>Se não achar uma pasta clara, pula a empresa e diz o motivo. Exceções de nome ficam no <code>pastas_drive.json</code>.</td></tr>
+<tr><td class="n">RF-04</td><td>Entrar no banco com os dados da planilha.</td><td>Santander: agência, conta, usuário e senha. Bradesco: usuário e senha. Caixa: usuário e senha. Itaú: código do operador e teclado virtual. Sicredi: CNPJ, usuário e teclado virtual.</td></tr>
+<tr><td class="n">RF-05</td><td>Baixar o extrato da <b>conta corrente</b> do mês anterior em <b>PDF e OFX</b>.</td><td>Nos 5 bancos.</td></tr>
+<tr><td class="n">RF-06</td><td>Baixar os extratos de <b>investimentos / aplicações</b> em PDF, quando a empresa tiver.</td><td>Bradesco (por produto), Santander (investimentos) e Itaú (aplicações automáticas). Sem investimento, anota "(SEM INVESTIMENTO)".</td></tr>
+<tr><td class="n">RF-07</td><td>Salvar com o nome padrão, por exemplo <code>01 - EXTRATOS BANCÁRIOS CC - BRADESCO-EMPRESA (agência).pdf</code>.</td><td>O número do início é o mês. Primeiro vai para <code>Downloads\&lt;BANCO&gt;\&lt;empresa&gt;</code>.</td></tr>
+<tr><td class="n">RF-08</td><td>Subir os arquivos na pasta do mês (<code>MM-AAAA</code>) do cliente no Drive, criando a pasta se não existir.</td><td>Arquivo igual não é duplicado; arquivo diferente é substituído (o anterior fica no histórico do Drive).</td></tr>
+<tr><td class="n">RF-09</td><td>Atualizar o <b>"Relatório de envios de extratos - &lt;BANCO&gt;.docx"</b> de cada empresa, na pasta de extratos.</td><td>Mês a mês: o que foi enviado e o que ficou pendente, com o motivo.</td></tr>
+<tr><td class="n">RF-10</td><td>Mostrar no fim o relatório da execução: <b>Concluídas, Incompletas e Não feitas</b>, com o que faltou e o motivo.</td><td>Fica também em <code>relatorios_execucao\AAAA-MM\&lt;BANCO&gt;.json</code>.</td></tr>
+<tr><td class="n">RF-11</td><td>No fim, mandar uma <b>notificação do Windows</b> com o nome de cada empresa e a situação. Se houver erro, abrir o <b>Bloco de Notas</b> com os detalhes.</td><td>Desde 30/11/2026. Os arquivos ficam em <code>relatorios_erros</code>.</td></tr>
+<tr><td class="n">RF-12</td><td><b>Bradesco:</b> quando aparecer o "Não sou um robô", avisar por notificação com o nome da empresa e esperar uma pessoa fazer o login (até 5 min).</td><td>Desde 30/11/2026 o robô não resolve mais o captcha sozinho.</td></tr>
+<tr><td class="n">RF-13</td><td>Rodar sozinho <b>todo mês</b> (agendamento) e, depois dos 5 bancos, gerar o <b>Relatório geral de envios</b> e mandar por e-mail.</td><td>Vai para <code>6-BPO / RELATÓRIOS GERAIS DE ENVIOS</code> e por e-mail, da conta contabilidade36.</td></tr>
+<tr><td class="n">RF-14</td><td>Permitir cancelar a qualquer momento: <b>ESC três vezes</b>.</td><td>Para parar sem fechar a janela à força.</td></tr>
+</table>
+
+<h2>3. Regras da empresa (regras de negócio)</h2>
+<table>
+<tr><th style="width:9%">Nº</th><th>Regra</th></tr>
+<tr><td class="n">RN-01</td><td>O extrato é sempre do <b>mês anterior</b> ao da execução, do dia 1º ao último dia.</td></tr>
+<tr><td class="n">RN-02</td><td>Sem a pasta do cliente no Drive, o robô <b>não baixa nada</b> daquela empresa: ela fica como "Não feita", com o motivo.</td></tr>
+<tr><td class="n">RN-03</td><td>Empresa marcada na planilha com status especial (ex.: ACESSO INVÁLIDO) não é processada.</td></tr>
+<tr><td class="n">RN-04</td><td>Conta sem lançamentos no mês não é erro: o robô anota "CC sem lançamentos no mês". Empresa sem investimento recebe o arquivo "(SEM INVESTIMENTO)" no lugar do extrato de investimentos.</td></tr>
+<tr><td class="n">RN-05</td><td>O "Não sou um robô" do Bradesco é sempre feito por uma pessoa. Sem ninguém em 5 minutos, a empresa fica como erro de login e é rodada de novo à mão.</td></tr>
+<tr><td class="n">RN-06</td><td>O que deu erro fica anotado como pendência do mês no relatório de envios da empresa, até uma nova execução concluir aquele mês.</td></tr>
+<tr><td class="n">RN-07</td><td>Itaú: o OFX tem as linhas de saldo tiradas antes de ir para o Drive, porque o sistema contábil leria saldo como entrada de dinheiro.</td></tr>
+</table>
+
+<h2>4. Como o robô precisa ser (requisitos não funcionais)</h2>
+<table>
+<tr><th style="width:9%">Nº</th><th style="width:20%">Qualidade</th><th>Em palavras simples</th></tr>
+<tr><td class="n">RNF-01</td><td>Seguro</td><td>Não duplica arquivo no Drive e não apaga extrato do cliente: arquivo substituído fica no histórico do Drive.</td></tr>
+<tr><td class="n">RNF-02</td><td>Insistente na medida certa</td><td>Tenta de novo quando a conexão com o Drive cai ou o download falha. Bradesco: refaz o login se a sessão encerrar. Itaú: espera o Guardião se recuperar.</td></tr>
+<tr><td class="n">RNF-03</td><td>Transparente</td><td>Avisa por notificação com nome de empresa e situação, explica os erros em português e abre o Bloco de Notas quando algo dá errado.</td></tr>
+<tr><td class="n">RNF-04</td><td>Rastreável</td><td>Relatório de cada execução, relatório de envios por empresa no Drive, histórico das execuções mensais e, em erro, foto da tela.</td></tr>
+<tr><td class="n">RNF-05</td><td>Protegido</td><td>As senhas dos bancos ficam na planilha e no <code>.env</code>; os acessos ao Google ficam nos <code>token*.json</code>. Essa pasta só vai para o computador de quem opera os robôs e não deve ser mandada por WhatsApp ou e-mail.</td></tr>
+<tr><td class="n">RNF-06</td><td>Depende de</td><td>Google Chrome atualizado, internet (de preferência por cabo), Guardião Itaú 30 horas instalado, caminhos longos do Windows liberados e o computador ligado com o usuário conectado às 13h.</td></tr>
+</table>
+
+<h2>5. Como saber se está funcionando (critérios de aceite)</h2>
+<p>Depois de uma rodada, cada empresa concluída tem, na pasta <code>MM-AAAA</code> do mês anterior, o extrato da conta corrente em PDF e OFX (e os de investimento, quando houver). O relatório de envios da empresa mostra o envio do mês. A notificação do fim lista as empresas por situação. Se alguma empresa deu erro, o Bloco de Notas abre com o banco, a empresa e o motivo, e a mesma pendência aparece no relatório de envios dela. Rodando de novo só essa empresa (opção 2), a pendência some quando o mês é concluído.</p>
+
+<div class="rodape">Documento gerado a partir dos robôs atuais (versão de 30/11/2026), do LEIA-ME do agendamento e das anotações de alterações. O código-fonte original não existe mais; as mudanças de 30/11/2026 estão descritas em ALTERACOES.md, junto com o código reconstruído.</div>
+</body></html>

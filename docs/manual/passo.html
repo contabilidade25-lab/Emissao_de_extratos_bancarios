@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Passo a passo - Emissao de Extratos Bancarios</title>
+<link rel="stylesheet" href="estilo.css"></head>
+<body>
+<h1>Passo a passo: Robô de Emissão de Extratos Bancários</h1>
+<div class="sub">Santander · Bradesco · Caixa · Itaú · Sicredi · Depto. de BPO Financeiro · novembro de 2026</div>
+
+<h2>1. Em uma frase</h2>
+<div class="destaque">O robô entra no site de cada <b>banco</b> com o acesso de cada empresa, baixa o extrato do <b>mês anterior</b> (conta corrente em PDF e OFX, e investimentos quando houver) e guarda na <b>pasta do cliente no Google Drive</b>. No fim, avisa por <b>notificação</b> como ficou cada empresa e, se algo deu errado, abre o <b>Bloco de Notas</b> com o motivo.</div>
+<p>Pense nele como alguém que faz o download mensal dos extratos e chama você só quando precisa: no "Não sou um robô" do Bradesco ou quando alguma empresa deu erro.</p>
+
+<h2>2. Antes de começar (checklist)</h2>
+<table>
+<tr><th style="width:45%">Confira</th><th>Por quê</th></tr>
+<tr><td>✅ A pasta <b>Executavel_bancos</b> completa está no computador (as 5 pastas de banco e os arquivos de fora delas)</td><td>Cada robô precisa da sua pasta com <code>_internal</code>, <code>.env</code>, <code>credentials.json</code> e os <code>token*.json</code>.</td></tr>
+<tr><td>✅ <b>Google Chrome</b> instalado e atualizado</td><td>O robô usa o Chrome para entrar nos bancos.</td></tr>
+<tr><td>✅ Internet, de preferência <b>por cabo</b></td><td>No Wi-Fi o Santander já bloqueou o acesso ("Access Denied").</td></tr>
+<tr><td>✅ <b>Guardião Itaú 30 horas</b> instalado</td><td>Sem ele o Itaú não entra (precisa de administrador para instalar).</td></tr>
+<tr><td>✅ Acessos certos na planilha, aba <b>ACESSO SECUNDÁRIO - TODOS OS BANCOS</b></td><td>O robô entra no banco com o que está lá.</td></tr>
+<tr><td>✅ Para o agendamento: computador <b>ligado e com o usuário conectado às 13h</b></td><td>Pode estar com a tela bloqueada, mas não desligado, suspenso ou na tela de entrar no Windows.</td></tr>
+</table>
+
+<h2>3. Como abrir</h2>
+<table>
+<tr><th style="width:16%">Banco</th><th>Pasta</th><th style="width:22%">O que clicar</th></tr>
+<tr><td>Santander</td><td><code>Executavel_bancos\santander</code></td><td><b>abrir.bat</b> (ou santander.exe)</td></tr>
+<tr><td>Bradesco</td><td><code>Executavel_bancos\bradesco</code></td><td><b>abrir.bat</b> (ou bradesco.exe)</td></tr>
+<tr><td>Caixa</td><td><code>Executavel_bancos\caixa</code></td><td><b>abrir.bat</b> (ou caixa.exe)</td></tr>
+<tr><td>Itaú</td><td><code>Executavel_bancos\itau</code></td><td><b>abrir.bat</b> (ou itau.exe)</td></tr>
+<tr><td>Sicredi</td><td><code>Executavel_bancos\sicredi</code></td><td><b>abrir.bat</b> (ou sicredi.exe)</td></tr>
+</table>
+<p><b>Automático:</b> todo dia às 13h o Windows confere se os robôs já rodaram no mês. Se não, roda os 5, um por vez, com todas as empresas. Na prática roda no dia 1º (ou no primeiro dia em que a máquina estiver ligada às 13h).</p>
+
+<h2>4. Passo a passo de uma rodada</h2>
+<p>As etapas em <span class="tag">laranja</span> são feitas pela pessoa. As outras o robô faz sozinho.</p>
+
+<div class="etapa"><div class="bola">1</div><div><b>Lê a planilha</b> de acessos e mostra as empresas do banco. Linhas com status especial aparecem como [IGNORADO].</div></div>
+<div class="etapa"><div class="bola pessoa">2</div><div><b>Escolha o modo</b> <span class="tag">pessoa</span><br>[1] todas as empresas (ou só Enter) · [2] só algumas: digite os números, ex.: <code>0,3,5</code> ou <code>2-7</code>. No agendamento ele escolhe [1] sozinho.</div></div>
+<div class="etapa"><div class="bola">3</div><div><b>Cria as pastas</b> em <code>Downloads\&lt;BANCO&gt;\&lt;empresa&gt;</code> e <b>confere no Drive</b> a pasta de extratos de cada cliente. Quem não tem pasta é pulado, com o motivo.</div></div>
+<div class="etapa"><div class="bola">4</div><div><b>Entra no banco</b> com os dados da planilha (no Itaú e no Sicredi, pelo teclado virtual).</div></div>
+<div class="etapa"><div class="bola pessoa">5</div><div><b>Bradesco: faça o "Não sou um robô"</b> <span class="tag">pessoa</span><br>Chega a notificação <i>"BRADESCO — EMPRESA: faça o login"</i> e o Chrome vem para a frente. Marque a caixa e conclua o login. O robô espera até <b>5 minutos</b> e segue sozinho.</div></div>
+<div class="etapa"><div class="bola">6</div><div><b>Baixa o extrato da conta corrente</b> do mês anterior em PDF e OFX e, quando houver, os de <b>investimentos/aplicações</b> em PDF. No Itaú, tira as linhas de saldo do OFX.</div></div>
+<div class="etapa"><div class="bola">7</div><div><b>Sobe para o Drive</b>, na pasta <code>MM-AAAA</code> do cliente (dentro de MOV. FINANCEIRO E EXTRATOS BANCÁRIOS), e atualiza o <b>Relatório de envios de extratos</b> da empresa.</div></div>
+<div class="etapa"><div class="bola">8</div><div><b>Mostra o relatório da execução</b> na janela: Concluídas, Incompletas e Não feitas, com o que faltou e o motivo.</div></div>
+<div class="etapa"><div class="bola">9</div><div><b>Notifica</b> com o nome de cada empresa e a situação. Se houve erro, <b>abre o Bloco de Notas</b> com os detalhes.</div></div>
+<div class="etapa"><div class="bola pessoa">10</div><div><b>Rode de novo quem deu erro</b> <span class="tag">pessoa</span><br>Abra o robô do banco, escolha a opção [2] e digite só as empresas com problema.</div></div>
+<p><b>Teclas na janela do robô:</b> ESC três vezes cancela a rodada a qualquer momento.</p>
+
+<h2>5. O que sai no fim</h2>
+<table>
+<tr><th style="width:30%">Onde</th><th>O que mostra</th></tr>
+<tr><td>Pasta <code>MM-AAAA</code> do cliente no Drive</td><td>Os extratos do mês: <code>MM - EXTRATOS BANCÁRIOS CC - BANCO-EMPRESA</code> (.pdf e .ofx) e <code>MM - EXTRATOS INVESTIMENTOS - …</code>.</td></tr>
+<tr><td>Relatório de envios de extratos - &lt;BANCO&gt;.docx</td><td>Um por empresa, mês a mês: o que foi enviado, com link da pasta, e o que ficou pendente, com o motivo.</td></tr>
+<tr><td>Notificação do Windows</td><td>"✓ Concluída (8): A, B…", "✗ Erro no login (1): C"… Clicando nela, abre o Bloco de Notas do erro.</td></tr>
+<tr><td>Bloco de Notas (só se houve erro)</td><td>Banco, data, cada empresa com problema, a situação, o motivo e as últimas linhas da tela. Fica em <code>relatorios_erros</code>.</td></tr>
+<tr><td>Relatório geral de envios do mês</td><td>Depois dos 5 bancos (agendamento): por banco, empresas enviadas e pendentes. Fica em <code>6-BPO / RELATÓRIOS GERAIS DE ENVIOS</code> e vai por e-mail.</td></tr>
+</table>
+
+<h2>6. Proteções: o que o robô nunca faz</h2>
+<ul class="perigo">
+<li>Nunca paga, transfere ou altera nada no banco: só consulta e baixa extratos.</li>
+<li>Nunca resolve sozinho o "Não sou um robô": espera uma pessoa.</li>
+<li>Nunca duplica arquivo no Drive; arquivo substituído fica no histórico do Drive.</li>
+<li>Nunca baixa extrato de empresa cuja pasta no Drive não foi encontrada.</li>
+<li>Nunca envia o extrato para outra pasta quando há dúvida entre duas pastas parecidas: pula e avisa.</li>
+</ul>
+
+<h2>7. Problemas comuns</h2>
+<div class="prob"><b>Notificação "BRADESCO — EMPRESA: faça o login".</b><br>O Bradesco pediu o "Não sou um robô". Marque a caixa no Chrome do robô e conclua o login; ele espera até 5 minutos.</div>
+<div class="prob"><b>"reCAPTCHA: ninguém fez o login em 5 min — empresa pulada".</b><br>Ninguém estava na máquina. Rode de novo essa empresa (opção 2).</div>
+<div class="prob"><b>"Pasta do cliente não encontrada no Drive".</b><br>O nome da pasta não bate com o da planilha, ou falta a pasta <code>EX-AAAA / DEPTO BPO FINANCEIRO / CONTAS A PAGAR / MOV. FINANCEIRO E EXTRATOS BANCÁRIOS</code>. Crie a pasta ou peça para incluir a exceção no <code>pastas_drive.json</code>.</div>
+<div class="prob"><b>"Login não confirmado (conferir usuário/senha da planilha)".</b><br>Acesso errado ou vencido. Corrija na planilha e rode de novo.</div>
+<div class="prob"><b>Itaú: "O Guardião não respondeu".</b><br>Feche o robô e o Chrome e rode o Itaú de novo. Se continuar, reinicie o computador.</div>
+<div class="prob"><b>Itaú: "iToken necessário — empresa pulada".</b><br>O banco pediu o token. Essa empresa precisa ser feita à mão ou rodada na máquina da Sâmea.</div>
+<div class="prob"><b>Santander: "Access Denied".</b><br>Use internet por cabo.</div>
+<div class="prob"><b>O robô parou no meio e abriu um Bloco de Notas "O robô PAROU com um erro".</b><br>O arquivo diz em qual empresa parou. Rode de novo as empresas que ficaram para trás (opção 2). Se repetir, mande o arquivo ao Jonas (TI).</div>
+<div class="prob"><b>Bradesco: nome de investimento muito comprido não foi salvo.</b><br>Faltam os caminhos longos do Windows: dois cliques em <code>habilitar_caminhos_longos.reg</code> e reinicie (precisa de administrador).</div>
+
+<div class="aviso"><b>Atenção:</b> a pasta dos robôs tem as senhas dos bancos (<code>.env</code>) e o acesso ao Google (<code>token*.json</code>). Copie só para o computador de quem opera os robôs e nunca mande por WhatsApp ou e-mail.</div>
+
+<div class="rodape">Documento gerado a partir dos robôs atuais (versão de 30/11/2026), do LEIA-ME do agendamento e das anotações de alterações.</div>
+</body></html>

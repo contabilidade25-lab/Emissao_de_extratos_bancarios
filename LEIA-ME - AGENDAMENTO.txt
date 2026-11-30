@@ -20,6 +20,16 @@ COMO FUNCIONA
 - Se o Itaú aparecer com "o Guardião Itaú não respondeu": fechar o robô e o Chrome e rodar o Itaú de novo;
   se continuar, reiniciar o computador. (O Guardião não permite ser reiniciado pelo robô.)
 
+NOTIFICAÇÕES E ERROS (desde 30/11/2026)
+- No fim de cada robô, a notificação do Windows mostra o nome de cada empresa e a situação
+  (concluída, erro no login, erro no extrato).
+- Se alguma empresa deu erro, ou se o robô parou no meio, abre um Bloco de Notas com banco,
+  empresa e motivo. Os arquivos ficam na pasta "relatorios_erros", nesta pasta.
+- BRADESCO: o robô NÃO resolve mais o "Não sou um robô" sozinho. Quando ele aparece, chega a
+  notificação "BRADESCO — <empresa>: faça o login". Marque a caixa no Chrome e conclua o login: o robô
+  espera até 5 minutos e segue sozinho. Sem ninguém na máquina, a empresa fica como erro de login e
+  deve ser rodada de novo à mão (opção 2).
+
 O QUE A MÁQUINA PRECISA TER (uma vez só)
 1. Esta pasta completa, copiada do Drive "ROBÔ DE EMISSÃO DOS EXTRATOS / EXECUTÁVEL BANCOS /
    Executavel_bancos", com as 5 pastas (santander, bradesco, caixa, itau, sicredi) e os arquivos

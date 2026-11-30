@@ -1,0 +1,22 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Login falso (teste)</title></head>
+<body>
+<h3>Página FALSA de teste — imita o login do Bradesco com reCAPTCHA</h3>
+<iframe src="about:blank#recaptcha-anchor" data-x="1" style="width:300px;height:80px;border:1px solid #999" id="cap"></iframe>
+<textarea name="g-recaptcha-response" style="display:none"></textarea>
+<button id="identificationForm:botaoAvancar" onclick="localStorage.setItem('clique', 'trusted=' + event.isTrusted + ' x=' + event.clientX + ' y=' + event.clientY + ' t=' + Date.now()); location.href='home.html'">Avançar</button>
+<script>
+  ['keydown','mousedown','focus'].forEach(function (ev) { window.addEventListener(ev, function (e) {
+    localStorage.setItem('ev_' + ev, (e.key || '') + ' trusted=' + e.isTrusted + ' t=' + Date.now()); }, true); });
+</script>
+<script>
+  // o seletor do robô procura iframe com "recaptcha" e "anchor" no src
+  document.getElementById('cap').setAttribute('src', 'about:blank?recaptcha&anchor');
+  var modo = location.hash;
+  if (modo === '#semclique') { document.getElementById('identificationForm:botaoAvancar').style.display = 'none'; }
+  if (modo === '#pessoa') {
+    // simula a pessoa marcando "Não sou um robô" depois de 6 s (o site NÃO segue sozinho)
+    setTimeout(function () { document.querySelector('textarea').value = 'token-falso'; }, 6000);
+  }
+</script>
+</body></html>
