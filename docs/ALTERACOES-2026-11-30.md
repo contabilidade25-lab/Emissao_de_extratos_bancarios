@@ -1,22 +1,12 @@
 # 30/11/2026: captcha do Bradesco feito por uma pessoa e notificações com o nome das empresas
 
-## ⚠ Atenção: o código deste repositório está ATRASADO em relação aos .exe em uso
+> **Atualização de 01/12/2026:** o código de novembro dos 5 bancos foi reconstruído a partir dos
+> `.exe` e está neste repositório. O aviso de "código atrasado" deixou de valer: ver
+> `docs/RECONSTRUCAO-2026-12-01.md`.
 
-O último código de robô enviado para cá é de **agosto/2026**. Os `.exe` que rodam hoje (pasta
-`Executavel_bancos` do Drive, versão de 19/11/2026) têm mudanças de novembro que **não estão aqui**:
-
-- relatório da execução: Concluídas, Incompletas e Não feitas;
-- "Relatório de envios de extratos - BANCO.docx" de cada empresa;
-- envio BPO → PJ;
-- relatório geral do mês por e-mail;
-- limpeza do OFX do Itaú;
-- a pasta `itau/` inteira.
-
-**Não rode o `construir.bat` com este código** para gerar os robôs: os `.exe` novos perderiam essas
-funções.
-
-Por isso, a mudança de 30/11 foi feita **trocando só os módulos alterados dentro dos `.exe` atuais**
-(pasta `ferramentas_exe/`). O resto de cada `.exe` ficou byte a byte igual.
+Quando esta mudança foi feita, o código deste repositório ainda era de agosto. Por isso a mudança de
+30/11 foi feita **trocando só os módulos alterados dentro dos `.exe` atuais** (pasta
+`ferramentas_exe/`). O resto de cada `.exe` ficou byte a byte igual.
 
 ## O que mudou
 

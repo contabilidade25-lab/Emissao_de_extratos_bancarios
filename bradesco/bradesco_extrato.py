@@ -263,7 +263,23 @@ return findAndClick(document, 0);
             return None
 
         print(f"    → Download {formato} iniciado...")
-        arq = _aguardar_download(self.dl_dir, antes)
+        arq = _aguardar_download(self.dl_dir, antes, timeout=90)
+        if arq is None:
+            # dá mais um tempo antes de desistir
+            print("    ⚠ Timeout 90s — aguardando mais 60s...")
+            arq = _aguardar_download(self.dl_dir, antes, timeout=60)
+        if arq is None:
+            # último recurso: procura qualquer arquivo novo com a extensão certa
+            ext = f".{formato.lower()}"
+            novos = [
+                f for f in self.dl_dir.iterdir()
+                if f.is_file() and f not in antes
+                and f.suffix.lower() == ext
+                and f.suffix.lower() not in (".crdownload", ".tmp")
+            ]
+            if novos:
+                arq = max(novos, key=lambda f: f.stat().st_mtime)
+                print(f"    ⚠ Encontrado via varredura: {arq.name}")
         time.sleep(0.5)
         self._fechar_modal_salvar()
         self._limpar_modal(janela_principal)

@@ -4,8 +4,6 @@ credentials.json
 token.json
 token_drive.json
 
-# Pasta Itaú (em desenvolvimento)
-itau/
 
 # Builds
 Executavel_bancos/

@@ -5,14 +5,17 @@ Gravado: 27/05/2026
 
 Fluxo:
   Conta Corrente → Período personalizado → datas mês anterior
+  → ContaMax → "somente aplicações e resgates do ContaMax" → Filtrar
   → Exportar PDF → Baixar extrato
   → Exportar OFX → Money 2000 → Baixar extrato
   → Investimentos (se existir) → mês anterior → Salvar em PDF
   → Renomeia os 3 arquivos na pasta da empresa
 
 Se 'Investimentos' não existir para a empresa → pula sem erro.
+Se o botão 'ContaMax' não existir para a empresa → segue sem o filtro.
 """
 
+import re
 import time
 import shutil
 import calendar
@@ -26,6 +29,8 @@ from selenium.common.exceptions import (
     TimeoutException, NoSuchElementException, StaleElementReferenceException
 )
 
+global ULTIMO_CC_SEM_LANCAMENTOS
+ULTIMO_CC_SEM_LANCAMENTOS = False
 
 _MESES_PT = {
     1: "Janeiro",  2: "Fevereiro", 3: "Março",    4: "Abril",
@@ -156,7 +161,105 @@ def _sel_radio(driver, wait, radio_id: str, label_texto: str):
         print(f"  ⚠ radio '{label_texto}' não encontrado")
 
 
-def _renomear(download_dir: Path, output_dir: Path, nome: str, ext: str, timeout: int = 45):
+_TEXTO_CONTAMAX = "Extrato mostrando somente aplicações e resgates do ContaMax"
+
+
+def _filtro_contamax(driver):
+    """
+    Filtro ContaMax (novo no site): abre o filtro do ContaMax, escolhe
+    'Extrato mostrando somente aplicações e resgates do ContaMax' e clica em Filtrar.
+    Se a empresa não tiver o botão ContaMax, segue sem o filtro.
+    """
+    _aguardar_sem_loader(driver)
+
+    try:
+        el = WebDriverWait(driver, 6).until(
+            EC.element_to_be_clickable((By.XPATH,
+                '//div[contains(@class,"button-conta-max")]//button[contains(normalize-space(.),"ContaMax")] | '
+                '//div[contains(@class,"redirect-drawer-conta-max")]//button[contains(normalize-space(.),"ContaMax")]'
+            ))
+        )
+        driver.execute_script('arguments[0].click();', el)
+        print("  → [06a] ContaMax")
+    except TimeoutException:
+        print("  → [06a] sem botão ContaMax — continuando sem o filtro")
+        return
+    time.sleep(1.5)
+
+    try:
+        el = WebDriverWait(driver, 8).until(
+            EC.presence_of_element_located((By.XPATH,
+                '//label[contains(@class,"dss-radio-group__label")][contains(normalize-space(.),"'
+                f'{_TEXTO_CONTAMAX}")]'
+            ))
+        )
+    except TimeoutException:
+        raise NoSuchElementException(f"Opção '{_TEXTO_CONTAMAX}' não encontrada no filtro ContaMax")
+    driver.execute_script('arguments[0].click();', el)
+    time.sleep(0.5)
+    marcado = driver.execute_script(
+        "var l=arguments[0]; var r=l.htmlFor ? document.getElementById(l.htmlFor) : l.querySelector('input');"
+        "if(!r) return null; if(!r.checked){ r.click(); } return r.checked;",
+        el,
+    )
+    if marcado is False:
+        raise NoSuchElementException(f"Não consegui marcar '{_TEXTO_CONTAMAX}'")
+    print("  → [06b] opção: somente aplicações e resgates do ContaMax")
+
+    try:
+        el = WebDriverWait(driver, 6).until(
+            EC.element_to_be_clickable((By.XPATH,
+                '//button[contains(@class,"dss-button--primary")][.//p[normalize-space(.)="Filtrar"]] | '
+                '//button[normalize-space(.)="Filtrar"]'
+            ))
+        )
+    except TimeoutException:
+        raise NoSuchElementException("Botão 'Filtrar' do ContaMax não encontrado")
+    driver.execute_script('arguments[0].click();', el)
+    print("  → [06c] Filtrar")
+    time.sleep(2.0)
+    _aguardar_sem_loader(driver)
+
+
+def _sem_lancamentos(driver) -> bool:
+    """Depois de filtrar: a página do extrato carregou mas não lista nenhum dia no período.
+Com lançamentos o Santander mostra os dias ("Quarta, 30 de setembro" ... "Saldo do dia")."""
+    _aguardar_sem_loader(driver)
+    time.sleep(1.5)
+    try:
+        texto = driver.execute_script("return document.body.innerText") or ""
+    except Exception:
+        return False
+    if "Nenhum resultado encontrado" in texto and "Saldo do dia" not in texto:
+        print("  → página do extrato: 'Nenhum resultado encontrado'")
+        return True
+    if "Saldo do dia" in texto or re.search(
+            r"(segunda|terça|quarta|quinta|sexta|sábado|domingo), \d{1,2} de ", texto, re.IGNORECASE):
+        return False
+    if "Baixar extrato" not in texto and "Período personalizado" not in texto:
+        return False
+    trecho = texto.split("Baixar extrato")[-1].strip().replace("\n", " | ")[:160]
+    print(f"  → página do extrato sem dias listados: {trecho!r}")
+    return True
+
+
+def _foto_pagina_inteira(driver, destino: Path):
+    """Foto da página inteira (não só da parte visível), para mostrar o extrato vazio do período."""
+    import base64
+    try:
+        m = driver.execute_cdp_cmd("Page.getLayoutMetrics", {})
+        tam = m.get("cssContentSize") or m.get("contentSize")
+        clip = {"x": 0, "y": 0, "width": tam["width"], "height": min(tam["height"], 8000), "scale": 1}
+        img = driver.execute_cdp_cmd("Page.captureScreenshot",
+                                     {"format": "png", "captureBeyondViewport": True, "clip": clip})
+        destino.write_bytes(base64.b64decode(img["data"]))
+    except Exception:
+        driver.execute_script("window.scrollTo(0, document.body.scrollHeight / 3);")
+        time.sleep(0.5)
+        driver.save_screenshot(str(destino))
+
+
+def _renomear(download_dir: Path, output_dir: Path, nome: str, ext: str, timeout: int = 45) -> bool:
     """Aguarda o arquivo e move com nome correto. Busca em download_dir e Downloads padrão."""
     pastas = [download_dir]
     downloads_padrao = Path.home() / "Downloads"
@@ -176,18 +279,20 @@ def _renomear(download_dir: Path, output_dir: Path, nome: str, ext: str, timeout
                 ]
             except Exception:
                 continue
-            if candidatos:
-                arq = max(candidatos, key=lambda f: f.stat().st_mtime)
-                destino = output_dir / f"{nome}{ext}"
-                if destino.exists():
-                    destino.unlink()
-                output_dir.mkdir(parents=True, exist_ok=True)
-                shutil.move(str(arq), str(destino))
-                print(f"  ✓ Salvo: {destino.name}")
-                return
+            if not candidatos:
+                continue
+            arq = max(candidatos, key=lambda f: f.stat().st_mtime)
+            destino = output_dir / f"{nome}{ext}"
+            if destino.exists():
+                destino.unlink()
+            output_dir.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(arq), str(destino))
+            print(f"  ✓ Salvo: {destino.name}")
+            return True
         time.sleep(0.8)
 
     print(f"  ✗ Arquivo {ext} não chegou em {timeout}s")
+    return False
 
 
 def extrato_gravado(
@@ -198,6 +303,8 @@ def extrato_gravado(
     download_dir: Path,
 ):
     """Executa CC + Investimento para empresa já logada."""
+    global ULTIMO_CC_SEM_LANCAMENTOS
+    ULTIMO_CC_SEM_LANCAMENTOS = False
     wait = WebDriverWait(driver, 20)
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -335,43 +442,53 @@ def extrato_gravado(
     print(f"  → Data fim: {data_fim}")
     time.sleep(4.0)
 
-    # ── PDF ──────────────────────────────────────────────────────────
-    print("  → [07] Exportar PDF...")
-    _clicar_exportar(driver)
-    time.sleep(1.6)
+    # ── Filtro ContaMax ──────────────────────────────────────────────
+    _filtro_contamax(driver)
 
-    _sel_radio(driver, wait, 'pdf', 'PDF')
-    time.sleep(1.3)
-
-    print("  → [10] Baixar extrato (PDF)...")
-    _clicar_baixar(driver, wait)
-    print("  → PDF solicitado ✓")
-    time.sleep(4.0)
-
-    # ── OFX ──────────────────────────────────────────────────────────
-    print("  → [11] Exportar OFX...")
-    _clicar_exportar(driver)
-    time.sleep(1.4)
-
-    _sel_radio(driver, wait, 'ofx', 'OFX')
-    time.sleep(0.5)
-
-    print("  → [14] Money 2000 ou superior...")
-    el = wait.until(EC.element_to_be_clickable(
-        (By.XPATH, '//label[normalize-space(.)="Money 2000 ou superior"]')
-    ))
-    driver.execute_script('arguments[0].click();', el)
-    time.sleep(1.6)
-
-    print("  → [17] Baixar extrato (OFX)...")
-    _clicar_baixar(driver, wait)
-    print("  → OFX solicitado ✓")
-    time.sleep(3.0)
-
-    # ── Renomeia CC (PDF + OFX) ───────────────────────────────────────
     nome_cc = f"{mm} - EXTRATOS BANCÁRIOS CC - SANTANDER - {empresa_nome}"
-    _renomear(download_dir, output_dir, nome_cc, ".pdf")
-    _renomear(download_dir, output_dir, nome_cc, ".ofx")
+    if _sem_lancamentos(driver):
+        # Sem lançamentos: não pede PDF/OFX; guarda a foto da tela
+        ULTIMO_CC_SEM_LANCAMENTOS = True
+        print("  ⚠ Conta corrente sem lançamentos no período — PDF/OFX não solicitados")
+
+        foto = output_dir / f"{mm} - SEM MOVIMENTAÇÃO - SANTANDER - {empresa_nome}.png"
+        try:
+            _foto_pagina_inteira(driver, foto)
+            print(f"  ✓ Salvo: {foto.name}")
+        except Exception as e:
+            print(f"  ⚠ Não consegui salvar a foto da tela: {e}")
+    else:
+        # ── PDF ──────────────────────────────────────────────────────
+        print("  → [07] Exportar PDF...")
+        _clicar_exportar(driver)
+        time.sleep(1.6)
+        _sel_radio(driver, wait, 'pdf', 'PDF')
+        time.sleep(1.3)
+        print("  → [10] Baixar extrato (PDF)...")
+        _clicar_baixar(driver, wait)
+        print("  → PDF solicitado ✓")
+        time.sleep(4.0)
+
+        # ── OFX (só se o PDF chegou) ─────────────────────────────────
+        if _renomear(download_dir, output_dir, nome_cc, ".pdf"):
+            print("  → [11] Exportar OFX...")
+            _clicar_exportar(driver)
+            time.sleep(1.4)
+            _sel_radio(driver, wait, 'ofx', 'OFX')
+            time.sleep(0.5)
+            print("  → [14] Money 2000 ou superior...")
+            el = wait.until(EC.element_to_be_clickable(
+                (By.XPATH, '//label[normalize-space(.)="Money 2000 ou superior"]')
+            ))
+            driver.execute_script('arguments[0].click();', el)
+            time.sleep(1.6)
+            print("  → [17] Baixar extrato (OFX)...")
+            _clicar_baixar(driver, wait)
+            print("  → OFX solicitado ✓")
+            time.sleep(3.0)
+            _renomear(download_dir, output_dir, nome_cc, ".ofx")
+        else:
+            print("  → OFX não solicitado (o PDF não chegou)")
     print(f"  ✓ CC concluído: {empresa_nome}")
 
     # ── Investimentos (opcional) ──────────────────────────────────────

@@ -25,6 +25,7 @@ load_dotenv()
 
 SANTANDER_URL = os.getenv("SANTANDER_URL", "https://www.santander.com.br/empresas")
 TIMEOUT = 20
+ESPERA_CHAVE = 15
 
 
 # ── Driver ────────────────────────────────────────────────────────────
@@ -170,6 +171,24 @@ class SantanderSession:
 
     # ── Etapa 2 ───────────────────────────────────────────────────────
 
+    def _esperar_chave_servidor(self, timeout: int = ESPERA_CHAVE) -> bool:
+        """
+        Espera o campo escondido 'chaveServer' ser preenchido pelo banco.
+        É a chave usada para proteger a senha; se o Entrar for clicado antes
+        dela chegar, o banco responde "Não foi possível realizar a transação".
+        """
+        try:
+            WebDriverWait(self.driver, timeout).until(
+                lambda d: d.execute_script(
+                    "var e = document.getElementById('formGeral:chaveServer');return !!(e && e.value);"
+                )
+            )
+            print("  → chave de segurança do banco recebida")
+            return True
+        except TimeoutException:
+            print(f"  ⚠ chave de segurança do banco não chegou em {timeout}s — seguindo assim mesmo")
+            return False
+
     def _preencher_usuario_senha(self, usuario: str, senha: str) -> bool:
         """
         Preenche Usuário e Senha na tela JSF.
@@ -187,11 +206,16 @@ class SantanderSession:
             campo_usuario.send_keys(usuario)
             time.sleep(0.5)
 
+            chave_ok = self._esperar_chave_servidor()
+
             print("  → Senha: ***")
             campo_senha = self.driver.find_element(By.ID, self.ID_SENHA)
             campo_senha.clear()
             campo_senha.send_keys(senha)
             time.sleep(0.5)
+
+            if not chave_ok:
+                self._esperar_chave_servidor(3)
 
             print("  → Clicando Entrar")
             try:
