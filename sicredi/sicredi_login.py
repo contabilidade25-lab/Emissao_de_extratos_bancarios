@@ -22,7 +22,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
-from selenium.common.exceptions import TimeoutException, NoSuchElementException
+from selenium.common.exceptions import TimeoutException, NoSuchElementException, ElementClickInterceptedException
 
 load_dotenv(Path(__file__).parent / ".env")
 
@@ -77,6 +77,26 @@ class EmpresaSicredi:
 
 # ── Teclado virtual ───────────────────────────────────────────────────
 
+def _esperar_cobertura_sumir(driver: webdriver.Chrome, timeout: int = 20):
+    """Tira da frente a camada (div[data-testid=cover]) que cobre o teclado virtual.
+    No teste real de 01/12/2026 era o aviso de cookies, que volta na página de login:
+    clica "Permitir todos" (data-testid=all-cookies-button) se ele estiver na tela."""
+    try:
+        for b in driver.find_elements(By.CSS_SELECTOR, '[data-testid="all-cookies-button"]'):
+            if b.is_displayed():
+                driver.execute_script("arguments[0].click();", b)
+                print("  → Aviso de cookies fechado (Permitir todos)")
+                time.sleep(1.0)
+                break
+    except Exception:
+        pass
+    try:
+        WebDriverWait(driver, timeout).until(lambda d: not any(
+            c.is_displayed() for c in d.find_elements(By.CSS_SELECTOR, '[data-testid="cover"]')))
+    except Exception:
+        pass
+
+
 def _clicar_digito(driver: webdriver.Chrome, digito: str):
     """
     Localiza e clica o botão do teclado virtual que contém o dígito.
@@ -95,7 +115,18 @@ def _clicar_digito(driver: webdriver.Chrome, digito: str):
             pares = [p.strip() for p in title.replace("Inserir o digito", "").split("ou")]
 
         if digito in pares:
-            botao.click()
+            # Teste real de 01/12/2026: uma camada de "carregando" (div[data-testid=cover]) cobria o
+            # teclado e o clique dava ElementClickInterceptedException (o robô caía). Espera ela sumir.
+            for tentativa in range(10):
+                _esperar_cobertura_sumir(driver)
+                try:
+                    botao.click()
+                    break
+                except ElementClickInterceptedException:
+                    time.sleep(1.0)
+            else:
+                raise ElementClickInterceptedException(
+                    "o teclado virtual ficou coberto pela página do banco por mais de 10 tentativas")
             time.sleep(0.25)
             return
 

@@ -1,7 +1,8 @@
 """
 Lê os dados da Caixa Econômica da aba "ACESSO SECUNDÁRIO - TODOS OS BANCOS".
 
-Layout (Caixa fica nas colunas I–K, dados a partir da linha 15):
+Layout (Caixa fica nas colunas I–K; desde 01/12/2026 o bloco é achado pelo título
+"CAIXA ECONÔMICA" na coluna I, não mais pela linha 15):
   I = EMPRESAS  (nome)
   J = USUÁRIO
   K = SENHA
@@ -57,6 +58,42 @@ def _autenticar() -> Credentials:
     return creds
 
 
+def _sem_acento(texto: str) -> str:
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFKD", str(texto)) if not unicodedata.combining(c)).strip().upper()
+
+
+def _ler_bloco(service, titulo: str, n_colunas: int):
+    """Acha o bloco do banco pelo TÍTULO na coluna I (ex.: "CAIXA ECONÔMICA"), e não por linha fixa:
+    em 01/12/2026 a planilha tinha mudado e a linha fixa caía num espaço vazio ("Nenhuma empresa
+    válida"). Os dados começam na linha seguinte ao cabeçalho "EMPRESAS" do bloco.
+    Retorna (linhas a partir da 1ª empresa, número da 1ª linha)."""
+    ultima_col = chr(ord("I") + n_colunas - 1)
+    resultado = (
+        service.spreadsheets()
+        .values()
+        .get(
+            spreadsheetId=SPREADSHEET_ID,
+            range=f"'{SHEET_NAME}'!I1:{ultima_col}200",
+            valueRenderOption="UNFORMATTED_VALUE",
+        )
+        .execute()
+    )
+    todas = resultado.get("values", [])
+    inicio = None
+    for idx, linha in enumerate(todas):
+        if linha and _sem_acento(linha[0]).startswith(titulo):
+            inicio = idx + 1
+            # pula o cabeçalho "EMPRESAS" (e linhas vazias logo depois do título)
+            while inicio < len(todas) and (not todas[inicio] or _sem_acento(todas[inicio][0]) in ("", "EMPRESAS")):
+                inicio += 1
+            break
+    if inicio is None:
+        print(f"  ⚠ Bloco '{titulo}' não encontrado na coluna I da aba '{SHEET_NAME}'")
+        return [], 1
+    return todas[inicio:], inicio + 1
+
+
 def ler_empresas_caixa() -> list[EmpresaCaixa]:
     """
     Lê o bloco Caixa da planilha e retorna lista de EmpresaCaixa.
@@ -64,20 +101,11 @@ def ler_empresas_caixa() -> list[EmpresaCaixa]:
     """
     creds   = _autenticar()
     service = build("sheets", "v4", credentials=creds)
-    resultado = (
-        service.spreadsheets()
-        .values()
-        .get(
-            spreadsheetId=SPREADSHEET_ID,
-            range=RANGE_CAIXA,
-            valueRenderOption="UNFORMATTED_VALUE",
-        )
-        .execute()
-    )
+    linhas, primeira = _ler_bloco(service, "CAIXA", 3)
 
     empresas: list[EmpresaCaixa] = []
 
-    for i, linha in enumerate(resultado.get("values", []), start=15):
+    for i, linha in enumerate(linhas, start=primeira):
         while len(linha) < 3:
             linha.append("")
 

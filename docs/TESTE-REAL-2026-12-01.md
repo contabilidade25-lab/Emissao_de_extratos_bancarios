@@ -7,8 +7,8 @@ atual e rodado com a opção [2] nas 2 primeiras empresas da planilha.
 |---|---|
 | Santander | **OK** — AMAZON PAINEIS (CC sem lançamentos + investimento) e PRECISIONMED (CC PDF+OFX), enviados ao PJ, relatório de envios atualizado. Precisou da correção de login abaixo (o banco mudou o site). |
 | Itaú | **OK** — MED ODONTO (CC PDF+OFX + investimento) e ASSOCIAÇÃO MÉDICA (CC PDF+OFX), enviados ao PJ; OFX com as linhas de saldo retiradas. |
-| Caixa | Sem empresa válida na planilha hoje ("Nenhuma empresa válida encontrada") — o `.exe` original dá a mesma resposta. Login/extrato não exercitados. |
-| Sicredi | Idem Caixa. |
+| Caixa | **OK** — MAGNIFICA FASHION (CC PDF+OFX) enviada ao PJ, depois das correções abaixo. |
+| Sicredi | **OK** — CEEMA EDUCAÇÃO INFANTIL (CC PDF+OFX) enviada ao PJ, depois das correções abaixo. |
 | Bradesco | Login com o reCAPTCHA corrigido (abaixo); ninguém fez o login no teste, então não houve download. |
 
 ## Falhas achadas e corrigidas
@@ -38,10 +38,32 @@ atual e rodado com a opção [2] nas 2 primeiras empresas da planilha.
   lista de campos em `diagnostico_santander/`.
 - Testado no site real com 2 empresas: OK.
 
+### Caixa e Sicredi — planilha (`sheets_caixa.py`, `sheets_sicredi.py`)
+- Os blocos da aba "ACESSO SECUNDÁRIO - TODOS OS BANCOS" tinham subido 2 linhas (Caixa na 13,
+  Sicredi na 21). O robô lia as linhas fixas 15 e 23, achava vazio e dizia "Nenhuma empresa válida
+  encontrada" — **o robô em produção também não estava pegando essas empresas**.
+- Agora o bloco é achado pelo título na coluna I ("CAIXA ECONÔMICA", "SICREDI"); os dados começam
+  depois da linha "EMPRESAS".
+
+### Sicredi — `sicredi_login.py`
+- O aviso de cookies volta na tela de login e a sua camada (`div[data-testid=cover]`) cobria o
+  teclado virtual (ElementClickInterceptedException). O robô clica "Permitir todos"
+  (`all-cookies-button`) e espera a camada sumir antes de cada dígito.
+
+### Caixa — `caixa_extrato_gravado.py`
+- O "Imprimir" abre uma janela nova (`imprime_ext_periodo.processa…`) que já dispara o diálogo de
+  impressão do Chrome; o printToPDF falhava ("Page is already being printed").
+- Agora o robô pega o endereço dessa janela, fecha as janelas novas e abre o endereço numa aba sua
+  com `window.print` desligado antes de carregar, e gera o PDF ali.
+- Em erro no extrato: mensagem completa e foto + HTML em `diagnostico_caixa/`.
+
 ## .exe gerados
 
 `.exe` atual + os módulos corrigidos (`ferramentas_exe/trocar_modulos.py`):
 - `bradesco.exe`: notificacao + bradesco_login novos;
 - `santander.exe`: notificacao + santander_login novos.
 
-Os outros bancos seguem com o `.exe` de 30/11 (só a notificação nova).
+- `caixa.exe`: notificacao + sheets_caixa + caixa_extrato_gravado novos;
+- `sicredi.exe`: notificacao + sheets_sicredi + sicredi_login novos.
+
+O Itaú segue com o `.exe` de 30/11 (só a notificação nova).
