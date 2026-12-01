@@ -104,18 +104,64 @@ Fecha o modal clicando em btnFecharModal antes de retornar.
 SEL_RECAPTCHA = 'iframe[src*="recaptcha"][src*="anchor"]'
 
 
-def _saiu_do_login(driver: webdriver.Chrome) -> bool:
+SEL_MENU_LOGADO = "a.topmenu_S"  # o mesmo que _verificar_login usa para confirmar o login
+
+
+def _logado(driver: webdriver.Chrome) -> bool:
+    """Login concluído = o menu principal do Net Empresa apareceu (só a mudança de URL não basta:
+    teste real de 01/12/2026 — a URL sai de login.jsf antes do reCAPTCHA)."""
     try:
-        return "login.jsf" not in driver.current_url.lower()
+        return bool(driver.find_elements(By.CSS_SELECTOR, SEL_MENU_LOGADO))
     except Exception:
         return False
 
 
 def _tem_recaptcha(driver: webdriver.Chrome) -> bool:
+    """Como o robô original: basta o iframe do reCAPTCHA EXISTIR na página (ele nem sempre conta
+    como "visível" para o Selenium)."""
     try:
-        return any(f.is_displayed() for f in driver.find_elements(By.CSS_SELECTOR, SEL_RECAPTCHA))
+        if driver.find_elements(By.CSS_SELECTOR, SEL_RECAPTCHA):
+            return True
+        for frame in driver.find_elements(By.CSS_SELECTOR, "iframe, frame"):
+            try:
+                driver.switch_to.frame(frame)
+                achou = bool(driver.find_elements(By.CSS_SELECTOR, SEL_RECAPTCHA))
+            finally:
+                driver.switch_to.default_content()
+            if achou:
+                return True
+        return False
+    except Exception:
+        try:
+            driver.switch_to.default_content()
+        except Exception:
+            pass
+        return False
+
+
+def _acesso_bloqueado(driver: webdriver.Chrome) -> bool:
+    """Aviso do Bradesco "Por segurança, seu acesso foi bloqueado" (teste real de 01/12/2026)."""
+    try:
+        texto = driver.find_element(By.TAG_NAME, "body").text.lower()
+        return "acesso foi bloqueado" in texto or "acesso bloqueado" in texto
     except Exception:
         return False
+
+
+def _guardar_tela(driver: webdriver.Chrome, empresa: Empresa, motivo: str) -> None:
+    """Guarda print e endereço da página quando o login fica num estado inesperado."""
+    try:
+        import sys
+        from datetime import datetime
+        base = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path.cwd()
+        pasta = base / "diagnostico_bradesco"
+        pasta.mkdir(parents=True, exist_ok=True)
+        nome = "".join(c if c.isalnum() else "_" for c in empresa.nome)[:40]
+        arq = pasta / f"{datetime.now():%Y%m%d_%H%M%S}_{nome}_{motivo}.png"
+        driver.get_screenshot_as_file(str(arq))
+        print(f"    (foto da tela salva: {arq.name} | página: {driver.current_url[:120]})")
+    except Exception:
+        pass
 
 
 def _recaptcha_marcado(driver: webdriver.Chrome) -> bool:
@@ -146,12 +192,17 @@ Depois do Avançar. Retorna:
 O robô não clica no "Não sou um robô" nem resolve as imagens.
 """
     try:
-        WebDriverWait(driver, TIMEOUT).until(lambda d: _saiu_do_login(d) or _tem_recaptcha(d))
+        WebDriverWait(driver, TIMEOUT).until(lambda d: _logado(d) or _tem_recaptcha(d) or _acesso_bloqueado(d))
     except TimeoutException:
-        print("  ✗ Depois do Avançar não apareceu nem o reCAPTCHA nem a página seguinte")
+        print("  ✗ Depois do Avançar não apareceu nem o reCAPTCHA nem o menu do banco")
+        _guardar_tela(driver, empresa, "sem_recaptcha_nem_menu")
         return "falhou"
-    if _saiu_do_login(driver):
+    if _logado(driver):
         return "ok"
+    if _acesso_bloqueado(driver):
+        print("  ✗ Senha de acesso bloqueada: o Bradesco bloqueou o acesso (falar com o gerente) — nada de novas tentativas")
+        _guardar_tela(driver, empresa, "acesso_bloqueado")
+        return "bloqueado"
 
     minutos = ESPERA_PESSOA_RECAPTCHA // 60
     print(f"  ⚠  reCAPTCHA na tela — aguardando uma pessoa fazer o login no Chrome (até {minutos} min)")
@@ -163,13 +214,13 @@ O robô não clica no "Não sou um robô" nem resolve as imagens.
     limite = time.time() + ESPERA_PESSOA_RECAPTCHA
     clicou_avancar = False
     while time.time() < limite:
-        if _saiu_do_login(driver):
+        if _logado(driver):
             print("  ✓ Login feito pela pessoa")
             return "ok"
         if _recaptcha_marcado(driver) and not clicou_avancar:
             # O Bradesco costuma seguir sozinho; se em 3 s não seguiu, o robô aperta o Avançar
             time.sleep(3.0)
-            if _saiu_do_login(driver):
+            if _logado(driver):
                 print("  ✓ Login feito pela pessoa")
                 return "ok"
             try:
@@ -182,9 +233,10 @@ O robô não clica no "Não sou um robô" nem resolve as imagens.
             clicou_avancar = True
         time.sleep(1.0)
 
-    if _saiu_do_login(driver):
+    if _logado(driver):
         return "ok"
     print(f"  ✗ reCAPTCHA: ninguém fez o login em {minutos} min — empresa pulada")
+    _guardar_tela(driver, empresa, "sem_pessoa")
     return "sem_pessoa"
 
 
@@ -253,13 +305,13 @@ class BradescoSession:
                 return False
 
             situacao = _aguardar_pessoa_no_recaptcha(self.driver, self.wait, empresa)
-            if situacao == "sem_pessoa":
-                # Sem ninguém na máquina: não adianta recomeçar o login (seria mais espera)
-                return False
             if situacao != "ok":
-                print(f"  ⚠  Login não seguiu — reiniciando login ({_captcha_retry + 1})...")
-                time.sleep(2.0)
-                return self.login_completo(empresa, _tentativa=1, _captcha_retry=_captcha_retry + 1)
+                # Não recomeça o login: várias tentativas seguidas sem concluir fazem o Bradesco
+                # BLOQUEAR o acesso da empresa (aconteceu no teste real de 01/12/2026).
+                # A empresa fica como erro de login e é rodada de novo à mão.
+                if situacao == "falhou":
+                    print(f"  ✗ Login não confirmado: {empresa.nome} (sem novas tentativas, para não bloquear o acesso)")
+                return False
             time.sleep(0.5)
 
             if verificar_sessao_encerrada(self.driver):

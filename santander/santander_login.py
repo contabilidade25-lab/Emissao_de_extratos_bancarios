@@ -19,11 +19,13 @@ from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
-from selenium.common.exceptions import TimeoutException, NoSuchElementException
+from selenium.common.exceptions import TimeoutException, NoSuchElementException, StaleElementReferenceException
 
 load_dotenv()
 
 SANTANDER_URL = os.getenv("SANTANDER_URL", "https://www.santander.com.br/empresas")
+# Login novo (o botão "Acesse sua conta > Empresas" da home leva para cá — visto em 01/12/2026)
+SANTANDER_IBE_URL = os.getenv("SANTANDER_IBE_URL", "https://pj.santandernetibe.com.br/ibeweb/")
 TIMEOUT = 20
 ESPERA_CHAVE = 15
 
@@ -130,6 +132,14 @@ class SantanderSession:
     ID_ENTRAR   = "btnLogin"             # input[type=button] onclick=onEnviar()
     ID_ENTRAR2  = "formGeral:btnEntrar"  # button JSF — fallback
 
+    # Etapa 1 no site novo (01/12/2026): tela JSF do Internet Banking
+    ID_AGENCIA_IBE = "formGeral:agencia"
+    ID_CONTA_IBE   = "formGeral:conta"
+    # Etapa 2 no site novo: dentro do iframe#iframe-element (tela Keycloak)
+    ID_USUARIO_IBE = "username-valor-aberto"
+    ID_SENHA_IBE   = "password-valor-aberto"
+    ID_ACESSAR_IBE = "btn-acesso"
+
     def __init__(self, driver: webdriver.Chrome):
         self.driver = driver
         self.wait   = WebDriverWait(driver, TIMEOUT)
@@ -147,7 +157,66 @@ class SantanderSession:
         self.driver.get(SANTANDER_URL)
         time.sleep(3)
 
+    def _aceitar_cookies(self):
+        """Fecha o aviso de cookies ("Aceito"), que fica por cima dos campos."""
+        try:
+            for b in self.driver.find_elements(By.CSS_SELECTOR, 'button[data-testid="button"], button'):
+                if b.text.strip().lower() == "aceito" and b.is_displayed():
+                    self.driver.execute_script("arguments[0].click();", b)
+                    print("  → Aviso de cookies fechado (Aceito)")
+                    time.sleep(1)
+                    return
+        except Exception:
+            pass
+
+    def _preencher_agencia_conta_ibe(self, agencia: str, conta: str) -> bool:
+        """Site novo (visto em 01/12/2026): a home não tem mais os campos; o login começa em
+        pj.santandernetibe.com.br/ibeweb (tela JSF com Agência, Conta e Entrar)."""
+        try:
+            print(f"  → Abrindo {SANTANDER_IBE_URL}")
+            self.driver.get(SANTANDER_IBE_URL)
+            # /ibeweb/ redireciona para .../pages/login/login.xhtml: espera a página assentar,
+            # senão o campo some no meio da digitação ("stale element")
+            WebDriverWait(self.driver, TIMEOUT).until(lambda d: "login.xhtml" in d.current_url.lower())
+            WebDriverWait(self.driver, TIMEOUT).until(
+                lambda d: d.execute_script("return document.readyState") == "complete")
+            self.wait.until(EC.element_to_be_clickable((By.ID, self.ID_AGENCIA_IBE)))
+            time.sleep(2.0)
+            self._aceitar_cookies()
+            for tentativa in range(3):
+                try:
+                    campo_ag = self.wait.until(EC.element_to_be_clickable((By.ID, self.ID_AGENCIA_IBE)))
+                    campo_ag.clear()
+                    campo_ag.send_keys(agencia)
+                    time.sleep(0.3)
+                    campo_ct = self.wait.until(EC.element_to_be_clickable((By.ID, self.ID_CONTA_IBE)))
+                    campo_ct.clear()
+                    campo_ct.send_keys(conta)
+                    time.sleep(0.5)
+                    break
+                except StaleElementReferenceException:
+                    time.sleep(1.5)  # a página se redesenhou: pega os campos de novo
+            else:
+                raise TimeoutException("os campos de agência/conta se redesenharam 3 vezes")
+            print(f"  → Agência: {agencia}")
+            print(f"  → Conta: {conta}")
+            print("  → Clicando Entrar (agência/conta)")
+            self.wait.until(EC.element_to_be_clickable((By.ID, self.ID_ENTRAR2))).click()
+            time.sleep(3)  # aguarda carregar a tela de usuário/senha
+            return True
+        except Exception as e:
+            print(f"  ✗ Falha Ag/Conta: {str(e).splitlines()[0] if str(e) else e.__class__.__name__}")
+            return False
+
     def _preencher_agencia_conta(self, agencia: str, conta: str) -> bool:
+        # Site antigo (campos na home, dentro do Shadow DOM). Se a home não tiver mais esses
+        # campos, usa a tela nova do Internet Banking.
+        try:
+            WebDriverWait(self.driver, 6).until(
+                EC.presence_of_element_located((By.CSS_SELECTOR, self.SHADOW_HOST)))
+        except TimeoutException:
+            print("  → A home do Santander não tem mais os campos de agência/conta — usando a tela nova do Internet Banking")
+            return self._preencher_agencia_conta_ibe(agencia, conta)
         try:
             sr = self._shadow_root()
 
@@ -189,11 +258,56 @@ class SantanderSession:
             print(f"  ⚠ chave de segurança do banco não chegou em {timeout}s — seguindo assim mesmo")
             return False
 
+    def _preencher_usuario_senha_ibe(self, usuario: str, senha: str) -> bool:
+        """Tela nova (01/12/2026): .../ang-ibe-login-v2/ — Usuário, Senha e "Acessar Conta" ficam
+        dentro do iframe#iframe-element."""
+        d = self.driver
+        try:
+            frame = self.wait.until(EC.presence_of_element_located((By.ID, "iframe-element")))
+            d.switch_to.frame(frame)
+            # IDs da tela (Keycloak) vistos em 01/12/2026. Atenção: há um campo de senha ESCONDIDO
+            # (preventAutoFill) antes do verdadeiro — por isso sempre pelo id.
+            campo_usuario = self.wait.until(EC.element_to_be_clickable((By.ID, self.ID_USUARIO_IBE)))
+            time.sleep(1.5)
+            print(f"  → Usuário: {usuario}")
+            campo_usuario.click()
+            campo_usuario.clear()
+            campo_usuario.send_keys(usuario)
+            time.sleep(0.5)
+            campo_senha = self.wait.until(EC.element_to_be_clickable((By.ID, self.ID_SENHA_IBE)))
+            print("  → Senha: ***")
+            campo_senha.click()
+            campo_senha.clear()
+            campo_senha.send_keys(senha)
+            time.sleep(0.8)
+            botao = self.wait.until(EC.element_to_be_clickable((By.ID, self.ID_ACESSAR_IBE)))
+            print("  → Clicando Acessar Conta")
+            botao.click()
+            d.switch_to.default_content()
+            time.sleep(4)
+            return True
+        except (TimeoutException, NoSuchElementException) as e:
+            try:
+                d.switch_to.default_content()
+            except Exception:
+                pass
+            print(f"  ✗ Falha usuário/senha (tela nova): {str(e).splitlines()[0] if str(e) else e.__class__.__name__}")
+            self._guardar_tela("usuario_senha_tela_nova")
+            return False
+
     def _preencher_usuario_senha(self, usuario: str, senha: str) -> bool:
         """
         Preenche Usuário e Senha na tela JSF.
         Aguarda a página carregar completamente antes de interagir.
         """
+        # Tela nova (01/12/2026): os campos ficam num iframe da página ang-ibe-login-v2
+        try:
+            WebDriverWait(self.driver, 10).until(
+                lambda d: "ang-ibe-login" in d.current_url.lower() or d.find_elements(By.ID, self.ID_USUARIO))
+        except TimeoutException:
+            pass
+        if "ang-ibe-login" in self.driver.current_url.lower():
+            return self._preencher_usuario_senha_ibe(usuario, senha)
         try:
             # Aguarda o campo usuário estar clicável e a página estabilizar
             campo_usuario = self.wait.until(
@@ -227,8 +341,45 @@ class SantanderSession:
             return True
 
         except (TimeoutException, NoSuchElementException) as e:
-            print(f"  ✗ Falha usuário/senha: {e}")
+            print(f"  ✗ Falha usuário/senha: {str(e).splitlines()[0] if str(e) else e.__class__.__name__}")
+            self._guardar_tela("usuario_senha")
             return False
+
+    def _guardar_tela(self, motivo: str) -> None:
+        """Guarda print, endereço e a lista de campos da tela (sem valores) para diagnóstico."""
+        try:
+            import sys, json
+            from datetime import datetime
+            from pathlib import Path
+            base = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path.cwd()
+            pasta = base / "diagnostico_santander"
+            pasta.mkdir(parents=True, exist_ok=True)
+            nome = f"{datetime.now():%Y%m%d_%H%M%S}_{motivo}"
+            self.driver.get_screenshot_as_file(str(pasta / f"{nome}.png"))
+            campos = self.driver.execute_script("""
+                var out = [];
+                function busca(root, onde) {
+                  root.querySelectorAll('*').forEach(function (e) {
+                    if (e.shadowRoot) busca(e.shadowRoot, onde + e.tagName.toLowerCase() + ' >> ');
+                    if (['INPUT','BUTTON','SELECT','IFRAME','A'].indexOf(e.tagName) >= 0)
+                      out.push({onde: onde, tag: e.tagName, id: e.id, name: e.getAttribute('name'),
+                                type: e.type, fc: e.getAttribute('formcontrolname'), ph: e.getAttribute('placeholder'),
+                                aria: e.getAttribute('aria-label'), src: e.getAttribute('src'),
+                                txt: (e.innerText || '').trim().slice(0, 40)});
+                  });
+                }
+                busca(document, '');
+                document.querySelectorAll('iframe').forEach(function (f, i) {
+                  try { if (f.contentDocument) busca(f.contentDocument, 'iframe#' + (f.id || i) + ' >> '); }
+                  catch (e) { out.push({onde: 'iframe#' + (f.id || i), tag: 'IFRAME-BLOQUEADO', src: f.src}); }
+                });
+                return out;""")
+            (pasta / f"{nome}.json").write_text(
+                json.dumps({"url": self.driver.current_url, "titulo": self.driver.title, "campos": campos},
+                           ensure_ascii=False, indent=1), encoding="utf-8")
+            print(f"    (foto e campos da tela salvos em diagnostico_santander\\{nome}.*)")
+        except Exception:
+            pass
 
     # ── Login completo ────────────────────────────────────────────────
 
@@ -265,7 +416,8 @@ class SantanderSession:
         """
         try:
             # Aguarda a URL sair da tela de login
-            WebDriverWait(self.driver, 15).until(
+            # 30 s: no site novo, depois do "Acessar Conta" o banco passa por .../ang-ibe-login-v2/retorno
+            WebDriverWait(self.driver, 30).until(
                 lambda d: "login" not in d.current_url.lower()
                           and "empresas" not in d.current_url.lower()
             )
@@ -279,6 +431,7 @@ class SantanderSession:
                 print(f"  ✗ Mensagem de erro: {erro.text}")
             except NoSuchElementException:
                 pass
+            self._guardar_tela("login_nao_confirmado")
             return False
 
     def logout(self):
